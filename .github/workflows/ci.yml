@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        cc: [gcc, clang]
+        exclude:
+          - os: macos-latest
+            cc: gcc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: OpenSSL (macOS)
+        if: runner.os == 'macOS'
+        run: echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> $GITHUB_ENV
+      - run: cmake -S . -B build -DINDIMQ_WERROR=ON -DCMAKE_C_COMPILER=${{ matrix.cc }}
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure -R codec
+
+  no-tls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: cmake -S . -B build -DINDIMQ_WITH_OPENSSL=OFF -DINDIMQ_WERROR=ON
+      - run: cmake --build build
+
+  integration:
+    # Integration tests (with AddressSanitizer and UBSan) against a real IndiMQ broker built from source.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: kovaiedge/IndiMQ
+          path: indimq
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: indimq
+      - run: cargo build --release -p indimqd --manifest-path indimq/Cargo.toml
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DINDIMQ_WERROR=ON -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+      - run: cmake --build build
+      - name: Tests
+        env:
+          INDIMQ_BIN: ${{ github.workspace }}/indimq/target/release/indimqd
+        run: ctest --test-dir build --output-on-failure
