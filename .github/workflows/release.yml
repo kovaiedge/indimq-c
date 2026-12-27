@@ -29,7 +29,7 @@ jobs:
         include:
           - { name: linux-x86_64, os: ubuntu-22.04 }
           - { name: linux-aarch64, os: ubuntu-22.04-arm }
-          - { name: macos-arm64, os: macos-14 }
+          - { name: macos-arm64, os: macos-15 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -72,7 +72,7 @@ jobs:
       - name: Source archive
         run: git archive --format=tar.gz --prefix="indimq-c-${GITHUB_REF_NAME#v}/" -o "dist/indimq-c-${GITHUB_REF_NAME}-source.tar.gz" HEAD
       - run: cd dist && sha256sum * > SHA256SUMS
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - run: cosign sign-blob --yes --bundle dist/SHA256SUMS.cosign.bundle dist/SHA256SUMS
       - uses: actions/attest-build-provenance@v4
         with:
@@ -81,7 +81,7 @@ jobs:
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
